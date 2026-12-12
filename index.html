@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>默書小幫手 · Dictation Buddy</title>
+  <meta name="description" content="暖紙文具風格離線默書 PWA：支援粵語、英文、普通話語音朗讀與讀出標點、紙筆默書與即時輸入雙模式、錯字重默庫、本地離線 QR Code 掃碼分享及影相高對比增強雙語 OCR。" />
+  <meta name="theme-color" content="#FAF6EE" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="默書小幫手" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Header -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-seal" aria-hidden="true">默</div>
+        <div class="brand-text">
+          <h1 class="brand-title">默書小幫手</h1>
+          <span class="brand-subtitle">DICTATION BUDDY · 暖紙文具版</span>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="主導覽">
+        <button id="nav-practice" class="nav-tab active" data-view="practice" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>默書練習</span>
+        </button>
+        <button id="nav-lists" class="nav-tab" data-view="lists" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          <span>題庫管理</span>
+        </button>
+        <button id="nav-mistakes" class="nav-tab" data-view="mistakes" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M3.6 9h16.8"/><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg>
+          <span>錯字重默庫</span>
+          <span id="badge-mistakes-desktop" class="nav-badge" data-count="0"></span>
+        </button>
+        <button id="nav-tools" class="nav-tab" data-view="tools" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+          <span>掃碼與拍紙</span>
+        </button>
+      </nav>
+
+      <div class="header-actions">
+        <span id="offline-status-pill" class="status-pill" title="離線可用狀態">
+          <span class="status-dot"></span>
+          <span id="offline-status-text">離線就緒</span>
+        </span>
+        <button id="btn-install-pwa" class="btn btn-secondary btn-sm hidden" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>安裝 App</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- Optional PWA Install Tip Banner -->
+    <div id="pwa-banner" class="pwa-install-banner hidden">
+      <div class="pwa-banner-text">
+        <span class="badge badge-ochre">離線 PWA</span>
+        <span>安裝「默書小幫手」到主畫面，無網絡照常朗讀、重默錯字與掃碼分享。</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="btn-banner-install" class="btn btn-primary btn-sm" type="button">立即安裝</button>
+        <button id="btn-banner-dismiss" class="btn btn-soft btn-sm" type="button">稍後</button>
+      </div>
+    </div>
+
+    <!-- ===================================================================
+         VIEW 1: 默書練習 (Practice)
+         =================================================================== -->
+    <section id="view-practice" class="view-section active" aria-label="默書練習">
+      <div class="practice-layout">
+        <!-- Left Column: Dictation Setup Panel -->
+        <aside class="paper-card config-stack" aria-label="默書設定">
+          <div class="config-group">
+            <label class="field-label" for="practice-list-select">選擇默書題庫</label>
+            <select id="practice-list-select" class="select"></select>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button id="btn-practice-edit-list" class="btn btn-secondary btn-sm" type="button">編輯此題庫</button>
+              <button id="btn-practice-share-qr" class="btn btn-secondary btn-sm" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3"/></svg>
+                <span>QR 分享</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="config-group">
+            <span class="field-label">默書模式</span>
+            <div class="segmented segmented-full" role="group" aria-label="默書模式">
+              <button id="mode-btn-paper" class="seg-btn active" data-mode="paper" data-accent="vermilion" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span>紙筆默書</span>
+              </button>
+              <button id="mode-btn-typing" class="seg-btn" data-mode="typing" data-accent="vermilion" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/></svg>
+                <span>即時輸入</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="config-group">
+            <span class="field-label">朗讀語言</span>
+            <div class="segmented segmented-full" role="group" aria-label="朗讀語言">
+              <button id="lang-btn-zh-HK" class="seg-btn active" data-lang="zh-HK" data-accent="vermilion" type="button">粵語</button>
+              <button id="lang-btn-en" class="seg-btn" data-lang="en" data-accent="vermilion" type="button">英文</button>
+              <button id="lang-btn-zh-CN" class="seg-btn" data-lang="zh-CN" data-accent="vermilion" type="button">普通話</button>
+            </div>
+          </div>
+
+          <label class="toggle-row" for="toggle-speak-punctuation">
+            <span class="toggle-text">
+              <span class="toggle-title">讀出標點符號</span>
+              <span class="toggle-sub">自動讀出逗號、句號、問號、開閂引號等</span>
+            </span>
+            <span class="switch">
+              <input id="toggle-speak-punctuation" type="checkbox" checked />
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+
+          <div class="config-group">
+            <div class="range-header">
+              <label class="field-label" style="margin:0;" for="range-speech-rate">朗讀語速</label>
+              <span id="speech-rate-value" class="range-value">0.85x</span>
+            </div>
+            <input id="range-speech-rate" type="range" min="0.55" max="1.25" step="0.05" value="0.85" />
+          </div>
+
+          <div class="config-grid-2">
+            <div>
+              <label class="field-label" for="select-repeat-count">每題朗讀次數</label>
+              <select id="select-repeat-count" class="select">
+                <option value="1">讀 1 次</option>
+                <option value="2" selected>讀 2 次</option>
+                <option value="3">讀 3 次</option>
+              </select>
+            </div>
+            <div>
+              <label class="field-label" for="select-pause-seconds">題間停頓</label>
+              <select id="select-pause-seconds" class="select">
+                <option value="0">手動切題</option>
+                <option value="4">停頓 4 秒</option>
+                <option value="7" selected>停頓 7 秒</option>
+                <option value="10">停頓 10 秒</option>
+                <option value="15">停頓 15 秒</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="toggle-row" for="toggle-shuffle-order">
+            <span class="toggle-text">
+              <span class="toggle-title">隨機打亂題目</span>
+              <span class="toggle-sub">避免死背順序，提升實戰默書表現</span>
+            </span>
+            <span class="switch">
+              <input id="toggle-shuffle-order" type="checkbox" />
+              <span class="switch-slider"></span>
+            </span>
+          </label>
+
+          <div class="config-group">
+            <label class="field-label" for="select-voice">系統語音聲線</label>
+            <div class="voice-row">
+              <select id="select-voice" class="select" aria-label="選擇系統語音"></select>
+              <button id="btn-test-voice" class="btn btn-soft btn-sm" type="button" title="試聽語音">試聽</button>
+            </div>
+            <div id="voice-status-hint" class="speech-hint">正在偵測系統語音...</div>
+          </div>
+        </aside>
+
+        <!-- Right Column: Active Dictation Notebook Sheet -->
+        <div class="notebook-sheet">
+          <div class="notebook-sheet-body">
+            <!-- Top Bar -->
+            <div class="stage-topbar">
+              <div class="stage-list-meta">
+                <h2 id="stage-list-title" class="stage-list-title">載入中...</h2>
+                <span id="stage-lang-badge" class="badge badge-zh-HK">粵語</span>
+                <span id="stage-mode-badge" class="badge badge-neutral">紙筆默書</span>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button id="btn-restart-session" class="btn btn-secondary btn-sm" type="button">重新開始</button>
+                <button id="btn-finish-check" class="btn btn-forest btn-sm" type="button">完成並核對</button>
+              </div>
+            </div>
+
+            <!-- Active Practice Body -->
+            <div id="stage-active-body">
+              <div class="counter-ribbon">
+                <span id="stage-counter-pill" class="item-index-pill">第 1 / 1 題</span>
+                <div id="speaking-status" class="speaking-status">
+                  <span class="sound-bars" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+                  <span id="speaking-status-text">準備就緒，按播放開始朗讀</span>
+                </div>
+              </div>
+
+              <div class="progress-track" aria-hidden="true">
+                <div id="stage-progress-fill" class="progress-fill" style="width: 10%;"></div>
+              </div>
+
+              <!-- Audio Control Deck -->
+              <div class="audio-deck">
+                <div class="deck-controls">
+                  <button id="btn-prev-item" class="btn btn-secondary btn-icon" type="button" title="上一題 (←)" aria-label="上一題">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg>
+                  </button>
+
+                  <button id="btn-play-main" class="btn-play-hero" type="button" title="播放 / 暫停 (Space)" aria-label="播放或暫停">
+                    <svg id="icon-play-main" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                  </button>
+
+                  <button id="btn-next-item" class="btn btn-secondary btn-icon" type="button" title="下一題 (→)" aria-label="下一題">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg>
+                  </button>
+                </div>
+
+                <div class="deck-sub-actions">
+                  <button id="btn-repeat-item" class="btn btn-secondary btn-sm" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                    <span>重讀此題</span>
+                  </button>
+                  <button id="btn-slow-read" class="btn btn-secondary btn-sm" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span>慢速細讀</span>
+                  </button>
+                  <span id="countdown-chip" class="countdown-chip hidden">下一題倒數 7s</span>
+                </div>
+
+                <div id="punct-preview-bar" class="punct-preview-bar hidden">
+                  <strong>標點朗讀：</strong>
+                  <span id="punct-preview-text">已開啟標點語音提示（偷看答案時可檢視朗讀拆解）</span>
+                </div>
+              </div>
+
+              <!-- PAPER MODE AREA -->
+              <div id="panel-paper-mode">
+                <div class="ruled-pad paper-answer-box">
+                  <div id="paper-answer-masked" class="paper-answer-masked">
+                    <span>請在默書簿寫下聽到的詞語或句子</span>
+                    <button id="btn-peek-answer" class="btn btn-secondary btn-sm" type="button">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <span>顯示本題答案</span>
+                    </button>
+                  </div>
+                  <div id="paper-answer-revealed" class="hidden" style="width:100%;">
+                    <div id="paper-answer-text" class="paper-answer-text"></div>
+                    <div id="paper-spoken-breakdown" style="font-size:0.82rem;color:var(--ink-muted);margin-top:6px;"></div>
+                    <button id="btn-hide-answer" class="btn btn-soft btn-sm" style="margin-top:10px;" type="button">隱藏答案</button>
+                  </div>
+                </div>
+
+                <div class="paper-footer-actions">
+                  <button id="btn-paper-mark-mistake" class="btn btn-danger-soft btn-sm" type="button">記低此題到錯字庫</button>
+                  <button id="btn-paper-next-cta" class="btn btn-primary" type="button">寫好了，下一題 →</button>
+                </div>
+              </div>
+
+              <!-- TYPING MODE AREA -->
+              <div id="panel-typing-mode" class="typing-area-wrap hidden">
+                <label class="field-label" for="typing-answer-input">即時輸入默書答案（支援繁體／英文，按 Ctrl+Enter 或點擊批改）</label>
+                <textarea id="typing-answer-input" class="ruled-pad typing-input" rows="3" placeholder="聽完語音後，在此輸入你寫的詞語或句子..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+
+                <div class="typing-toolbar">
+                  <div class="inline-checks">
+                    <label><input id="chk-strict-punct" type="checkbox" checked /> 檢查標點</label>
+                    <label><input id="chk-case-sensitive" type="checkbox" /> 區分大小寫</label>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button id="btn-typing-skip" class="btn btn-soft btn-sm" type="button">不會寫，看答案</button>
+                    <button id="btn-typing-submit" class="btn btn-primary" type="button">紅筆批改</button>
+                  </div>
+                </div>
+
+                <div id="typing-diff-card" class="diff-card hidden" aria-live="polite">
+                  <div class="diff-header">
+                    <span id="typing-diff-verdict" class="diff-verdict"></span>
+                    <span id="typing-diff-accuracy" class="badge badge-neutral"></span>
+                  </div>
+                  <div id="typing-diff-tokens" class="diff-tokens"></div>
+                  <div id="typing-diff-expected" class="diff-expected"></div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:4px;">
+                    <button id="btn-typing-retry" class="btn btn-secondary btn-sm" type="button">再寫一次</button>
+                    <button id="btn-typing-next" class="btn btn-primary btn-sm" type="button">下一題 →</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="keyboard-hints">
+                <span><kbd>Space</kbd> 播放／暫停</span>
+                <span><kbd>R</kbd> 重讀</span>
+                <span><kbd>←</kbd> / <kbd>→</kbd> 上下題</span>
+              </div>
+            </div>
+
+            <!-- Self-Check / Session Summary Body -->
+            <div id="stage-summary-body" class="hidden">
+              <div class="stamp-summary">
+                <div>
+                  <h3 id="summary-heading" style="margin:0 0 4px;font-family:var(--font-serif);font-size:1.25rem;">紅筆核對表</h3>
+                  <p id="summary-subtext" style="margin:0;font-size:0.88rem;color:var(--ink-secondary);">點擊每題的「對」或「錯」，錯字會自動收錄到錯字重默庫。</p>
+                </div>
+                <div id="summary-stamp" class="stamp-seal">
+                  <span id="summary-score-pct" class="stamp-score">100%</span>
+                  <span id="summary-score-label" class="stamp-label">滿分通過</span>
+                </div>
+              </div>
+
+              <div id="summary-check-list" class="check-list"></div>
+
+              <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;">
+                <button id="btn-summary-back" class="btn btn-secondary" type="button">返回繼續默書</button>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                  <button id="btn-summary-save-mistakes" class="btn btn-primary" type="button">儲存錯字並重默</button>
+                  <button id="btn-summary-done" class="btn btn-forest" type="button">完成並儲存紀錄</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================
+         VIEW 2: 題庫管理 (Word Lists)
+         =================================================================== -->
+    <section id="view-lists" class="view-section" aria-label="題庫管理">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">默書題庫</h2>
+          <p class="section-desc">管理粵語、英文及普通話默書範圍，支援一鍵生成離線 QR 碼分享給同學或家長。</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-import-json" class="btn btn-secondary btn-sm" type="button">匯入 JSON</button>
+          <button id="btn-export-json" class="btn btn-secondary btn-sm" type="button">備份題庫</button>
+          <button id="btn-new-list" class="btn btn-primary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>
+            <span>新增題庫</span>
+          </button>
+          <input id="input-import-json" type="file" accept="application/json" class="hidden" />
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="filter-pills" role="group" aria-label="按語言篩選題庫">
+          <button class="pill-btn active" data-list-filter="all" type="button">全部題庫</button>
+          <button class="pill-btn" data-list-filter="zh-HK" type="button">粵語</button>
+          <button class="pill-btn" data-list-filter="en" type="button">英文</button>
+          <button class="pill-btn" data-list-filter="zh-CN" type="button">普通話</button>
+        </div>
+        <div style="min-width:210px;flex:0 1 260px;">
+          <input id="input-list-search" class="input" type="search" placeholder="搜尋題庫名稱或詞語..." aria-label="搜尋題庫" />
+        </div>
+      </div>
+
+      <div id="lists-grid" class="lists-grid"></div>
+    </section>
+
+    <!-- ===================================================================
+         VIEW 3: 錯字重默庫 (Mistake Bank)
+         =================================================================== -->
+    <section id="view-mistakes" class="view-section" aria-label="錯字重默庫">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">錯字重默庫</h2>
+          <p class="section-desc">集中收錄紙筆核對與即時輸入寫錯的詞語句子，針對弱項反覆重默直至熟練。</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-clear-mastered" class="btn btn-secondary btn-sm" type="button">清除已掌握</button>
+          <button id="btn-review-mistakes-typing" class="btn btn-secondary" type="button">即時輸入重默</button>
+          <button id="btn-review-mistakes-paper" class="btn btn-primary" type="button">一鍵重默錯字</button>
+        </div>
+      </div>
+
+      <div class="stats-strip">
+        <div class="stat-tile">
+          <div id="stat-mistakes-pending" class="stat-num accent-red">0</div>
+          <div class="stat-label">待重默錯字</div>
+        </div>
+        <div class="stat-tile">
+          <div id="stat-mistakes-mastered" class="stat-num accent-green">0</div>
+          <div class="stat-label">已掌握詞條</div>
+        </div>
+        <div class="stat-tile">
+          <div id="stat-mistakes-total" class="stat-num">0</div>
+          <div class="stat-label">累計收錄總數</div>
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="filter-pills" role="group" aria-label="按狀態篩選錯字">
+          <button class="pill-btn active" data-mistake-status="pending" type="button">待重默</button>
+          <button class="pill-btn" data-mistake-status="all" type="button">全部</button>
+          <button class="pill-btn" data-mistake-status="mastered" type="button">已掌握</button>
+        </div>
+        <div class="filter-pills" role="group" aria-label="按語言篩選錯字">
+          <button class="pill-btn active" data-mistake-lang="all" type="button">所有語言</button>
+          <button class="pill-btn" data-mistake-lang="zh-HK" type="button">粵語</button>
+          <button class="pill-btn" data-mistake-lang="en" type="button">英文</button>
+          <button class="pill-btn" data-mistake-lang="zh-CN" type="button">普通話</button>
+        </div>
+      </div>
+
+      <div id="mistakes-list" class="mistake-list"></div>
+    </section>
+
+    <!-- ===================================================================
+         VIEW 4: 掃碼與拍紙 (Offline QR Scanner + High-Contrast Bilingual OCR)
+         =================================================================== -->
+    <section id="view-tools" class="view-section" aria-label="掃碼與拍紙工具">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">掃碼分享與影相取字</h2>
+          <p class="section-desc">所有 QR 碼編解碼及影像高對比處理皆於本機瀏覽器離線運算，保障學習資料私隱。</p>
+        </div>
+      </div>
+
+      <div class="tools-grid">
+        <!-- Tool 1: Local Offline QR Scanner -->
+        <article class="paper-card">
+          <div class="tool-panel-header">
+            <h3 class="tool-panel-title">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--vermilion)" stroke-width="2"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h2v2h-2zM19 19h2v2h-2zM19 15h2"/></svg>
+              <span>本地離線 QR Code 掃碼匯入</span>
+            </h3>
+            <span class="badge badge-zh-CN">100% 本地離線解碼</span>
+          </div>
+
+          <div class="qr-scanner-grid">
+            <div>
+              <div class="scanner-stage">
+                <video id="qr-video" playsinline muted class="hidden"></video>
+                <div id="qr-reticle" class="scanner-reticle hidden"></div>
+                <div id="qr-camera-placeholder" class="scanner-placeholder">
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                  <span>點擊下方按鈕開啟鏡頭掃描同學或老師的默書 QR 碼</span>
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
+                <button id="btn-start-qr-camera" class="btn btn-primary btn-sm" type="button">開啟鏡頭掃碼</button>
+                <button id="btn-stop-qr-camera" class="btn btn-secondary btn-sm hidden" type="button">停止鏡頭</button>
+              </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px;">
+              <div id="qr-upload-dropzone" class="upload-dropzone">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--ink-secondary)" stroke-width="1.8"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                <strong style="font-size:0.95rem;">上傳 QR Code 圖片離線掃描</strong>
+                <span style="font-size:0.82rem;color:var(--ink-muted);">支援從相簿選取 QR 分享卡截圖，或直接拖曳圖片至此</span>
+                <label class="btn btn-secondary btn-sm" for="input-qr-image" style="cursor:pointer;">選擇 QR 圖片</label>
+                <input id="input-qr-image" type="file" accept="image/*" class="hidden" />
+              </div>
+
+              <div class="speech-hint">
+                <strong>小貼士：</strong>想分享自己的題庫？前往「題庫管理」點擊任一題庫的「QR 分享」，即可離線生成暖紙分享卡與專屬連結。
+              </div>
+              <div id="qr-scan-feedback" class="speech-hint hidden"></div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Tool 2: High-Contrast Photo Enhancement + Tesseract.js Bilingual OCR -->
+        <article class="paper-card">
+          <div class="tool-panel-header">
+            <h3 class="tool-panel-title">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--forest)" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><line x1="7" x2="17" y1="12" y2="12"/><line x1="7" x2="13" y1="8" y2="8"/><line x1="7" x2="15" y1="16" y2="16"/></svg>
+              <span>影相高對比增強 ＋ 繁英雙語 OCR</span>
+            </h3>
+            <span class="badge badge-zh-HK">Tesseract.js · chi_tra + eng</span>
+          </div>
+
+          <div class="ocr-controls-grid">
+            <!-- Left: Preview Canvas -->
+            <div>
+              <div class="ocr-preview-frame">
+                <canvas id="ocr-canvas" class="hidden"></canvas>
+                <div id="ocr-empty-placeholder" class="scanner-placeholder">
+                  <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                  <span>拍攝默書紙／課本，或選擇相片進行高對比增強與文字辨識</span>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px;">
+                    <label class="btn btn-primary btn-sm" for="input-ocr-camera" style="cursor:pointer;">即時影相</label>
+                    <label class="btn btn-secondary btn-sm" for="input-ocr-file" style="cursor:pointer;">從相簿選擇</label>
+                  </div>
+                </div>
+                <div id="ocr-canvas-bar" class="ocr-canvas-bar hidden">
+                  <span id="ocr-image-dim"></span>
+                  <div style="display:flex;gap:6px;">
+                    <button id="btn-ocr-compare" class="btn btn-soft btn-sm" type="button">按住睇原圖</button>
+                    <button id="btn-ocr-rotate" class="btn btn-soft btn-sm" type="button">旋轉 90°</button>
+                    <label class="btn btn-soft btn-sm" for="input-ocr-file" style="cursor:pointer;">換一張</label>
+                  </div>
+                </div>
+              </div>
+              <input id="input-ocr-camera" type="file" accept="image/*" capture="environment" class="hidden" />
+              <input id="input-ocr-file" type="file" accept="image/*" class="hidden" />
+            </div>
+
+            <!-- Right: Enhancement & OCR Settings -->
+            <div class="config-stack">
+              <div class="config-group">
+                <span class="field-label">高對比影像增強預設</span>
+                <div class="ocr-presets" role="group" aria-label="影像增強預設">
+                  <button class="preset-chip active" data-ocr-preset="high-contrast" type="button">高對比白底黑字</button>
+                  <button class="preset-chip" data-ocr-preset="textbook" type="button">教科書銳利增強</button>
+                  <button class="preset-chip" data-ocr-preset="grayscale" type="button">柔光灰階去黃</button>
+                  <button class="preset-chip" data-ocr-preset="original" type="button">保留原圖</button>
+                </div>
+              </div>
+
+              <div class="config-group">
+                <div class="range-header">
+                  <label class="field-label" style="margin:0;" for="ocr-range-contrast">對比度強化</label>
+                  <span id="ocr-val-contrast" class="range-value">+55%</span>
+                </div>
+                <input id="ocr-range-contrast" type="range" min="-20" max="140" step="5" value="55" />
+              </div>
+
+              <div class="config-group">
+                <div class="range-header">
+                  <label class="field-label" style="margin:0;" for="ocr-range-brightness">背景提亮</label>
+                  <span id="ocr-val-brightness" class="range-value">+15</span>
+                </div>
+                <input id="ocr-range-brightness" type="range" min="-50" max="70" step="5" value="15" />
+              </div>
+
+              <div class="config-group">
+                <div class="range-header">
+                  <label class="field-label" style="margin:0;" for="ocr-range-threshold">二值化門檻（0 = 關閉）</label>
+                  <span id="ocr-val-threshold" class="range-value">自動</span>
+                </div>
+                <input id="ocr-range-threshold" type="range" min="0" max="240" step="2" value="1" />
+              </div>
+
+              <div class="config-grid-2">
+                <div>
+                  <label class="field-label" for="ocr-lang-select">辨識語言</label>
+                  <select id="ocr-lang-select" class="select">
+                    <option value="chi_tra+eng" selected>繁體中文＋英文</option>
+                    <option value="chi_tra">純繁體中文</option>
+                    <option value="eng">純英文</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="field-label" for="ocr-split-mode">拆分題目方式</label>
+                  <select id="ocr-split-mode" class="select">
+                    <option value="lines" selected>每行一題（詞語表）</option>
+                    <option value="sentences">按句號拆分（課文）</option>
+                    <option value="paragraph">整段保留</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="inline-checks" style="font-size:0.84rem;">
+                <label><input id="ocr-chk-strip-numbers" type="checkbox" checked /> 自動移除開頭題號（如 1.、2)）</label>
+              </label>
+
+              <button id="btn-run-ocr" class="btn btn-forest btn-lg" type="button" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <span>開始繁英雙語 OCR 辨識</span>
+              </button>
+
+              <div id="ocr-progress-box" class="ocr-progress-box hidden">
+                <div class="ocr-progress-meta">
+                  <span id="ocr-progress-status">正在初始化 Tesseract 引擎...</span>
+                  <span id="ocr-progress-pct">0%</span>
+                </div>
+                <div class="progress-track" style="margin:0;">
+                  <div id="ocr-progress-fill" class="progress-fill" style="width:0%;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- OCR Editable Result Area -->
+          <div id="ocr-result-box" class="ocr-result-box hidden">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+              <label class="field-label" style="margin:0;" for="ocr-result-textarea">辨識結果（每行一題，可直接手動微調後存入題庫）</label>
+              <span id="ocr-confidence-badge" class="badge badge-zh-CN"></span>
+            </div>
+            <textarea id="ocr-result-textarea" class="textarea ruled-pad" rows="6"></textarea>
+            <div class="config-grid-2">
+              <div>
+                <label class="field-label" for="ocr-save-title">新題庫名稱</label>
+                <input id="ocr-save-title" class="input" type="text" placeholder="例如：小四中文第五課默書" />
+              </div>
+              <div>
+                <label class="field-label" for="ocr-save-lang">朗讀語言</label>
+                <select id="ocr-save-lang" class="select">
+                  <option value="zh-HK">粵語 (zh-HK)</option>
+                  <option value="en">英文 (English)</option>
+                  <option value="zh-CN">普通話 (zh-CN)</option>
+                </select>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+              <button id="btn-ocr-save-list" class="btn btn-primary" type="button">儲存為新題庫並開始默書</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="行動版主導覽">
+    <div class="mobile-nav-inner">
+      <button class="mobile-tab active" data-view="practice" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>默書</span>
+      </button>
+      <button class="mobile-tab" data-view="lists" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+        <span>題庫</span>
+      </button>
+      <button class="mobile-tab" data-view="mistakes" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/></svg>
+        <span>錯字庫</span>
+        <span id="badge-mistakes-mobile" class="nav-badge" data-count="0"></span>
+      </button>
+      <button class="mobile-tab" data-view="tools" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><rect x="3" y="15" width="6" height="6" rx="1"/><path d="M15 15h6v6h-6z"/></svg>
+        <span>掃碼拍紙</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- ===================================================================
+       MODAL 1: Create / Edit List Modal
+       =================================================================== -->
+  <div id="modal-list-editor" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-list-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-list-title" class="modal-title">新增默書題庫</h3>
+        <button class="btn btn-soft btn-icon" data-close-modal="modal-list-editor" type="button" aria-label="關閉">✕</button>
+      </div>
+      <form id="form-list-editor" class="config-stack">
+        <input id="editor-list-id" type="hidden" />
+        <div>
+          <label class="field-label" for="editor-list-name">題庫名稱</label>
+          <input id="editor-list-name" class="input" type="text" required placeholder="例如：小五中文第三課詞語" />
+        </div>
+        <div class="config-grid-2">
+          <div>
+            <label class="field-label" for="editor-list-lang">預設朗讀語言</label>
+            <select id="editor-list-lang" class="select">
+              <option value="zh-HK">粵語 (zh-HK)</option>
+              <option value="en">英文 (English)</option>
+              <option value="zh-CN">普通話 (zh-CN)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="editor-list-punct">預設讀出標點</label>
+            <select id="editor-list-punct" class="select">
+              <option value="true">開啟（適合句子／課文）</option>
+              <option value="false">關閉（適合純生字詞語）</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="editor-list-items">默書內容（每行一題，支援中文標點與英文句子）</label>
+          <textarea id="editor-list-items" class="textarea ruled-pad" rows="8" required placeholder="每一行輸入一個詞語或一句句子..."></textarea>
+          <span id="editor-item-count" style="font-size:0.78rem;color:var(--ink-muted);">共 0 題</span>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-secondary" data-close-modal="modal-list-editor" type="button">取消</button>
+          <button class="btn btn-primary" type="submit">儲存題庫</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ===================================================================
+       MODAL 2: Local Offline QR Code Share Modal
+       =================================================================== -->
+  <div id="modal-qr-share" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-qr-share-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-qr-share-title" class="modal-title">本地離線 QR Code 分享</h3>
+        <button class="btn btn-soft btn-icon" data-close-modal="modal-qr-share" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="qr-card-preview">
+        <canvas id="qr-share-canvas" width="380" height="460"></canvas>
+        <div id="qr-share-meta" style="font-size:0.84rem;color:var(--ink-secondary);text-align:center;"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-qr-copy-link" class="btn btn-secondary" type="button">複製分享連結</button>
+        <button id="btn-qr-download" class="btn btn-primary" type="button">下載分享卡 (PNG)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================
+       MODAL 3: QR / Link Import Confirmation Modal
+       =================================================================== -->
+  <div id="modal-qr-import" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-qr-import-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-qr-import-title" class="modal-title">匯入分享的默書題庫</h3>
+        <button class="btn btn-soft btn-icon" data-close-modal="modal-qr-import" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div id="qr-import-preview" class="config-stack"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close-modal="modal-qr-import" type="button">略過</button>
+        <button id="btn-confirm-qr-import" class="btn btn-primary" type="button">確認匯入並開始默書</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================
+       MODAL 4: iOS / Offline PWA Install Guide Modal
+       =================================================================== -->
+  <div id="modal-ios-guide" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-ios-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-ios-title" class="modal-title">安裝到主畫面（離線使用）</h3>
+        <button class="btn btn-soft btn-icon" data-close-modal="modal-ios-guide" type="button" aria-label="關閉">✕</button>
+      </div>
+      <div class="config-stack" style="font-size:0.92rem;color:var(--ink-secondary);">
+        <p style="margin:0;">在 iPhone / iPad 的 Safari 瀏覽器中，只需三步即可將「默書小幫手」安裝為離線 App：</p>
+        <ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;">
+          <li>點擊 Safari 底部工具列的<strong>「分享」</strong>按鈕。</li>
+          <li>向下捲動並點選<strong>「加入主畫面」</strong>。</li>
+          <li>點擊右上角<strong>「新增」</strong>，日後無網絡亦可照常使用！</li>
+        </ol>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" data-close-modal="modal-ios-guide" type="button">明白了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Local Offline Vendor Libraries -->
+  <script src="./vendor/qrcode.js"></script>
+  <script src="./vendor/qrcode_UTF8.js"></script>
+  <script src="./vendor/jsQR.js"></script>
+  <script src="./vendor/tesseract.min.js" defer></script>
+
+  <!-- App Modules -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

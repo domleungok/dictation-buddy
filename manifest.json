@@ -1,0 +1,39 @@
+{
+  "name": "默書小幫手 · Dictation Buddy",
+  "short_name": "默書小幫手",
+  "description": "暖紙文具風格離線默書 PWA：支援粵語／英文／普通話語音朗讀與讀出標點、紙筆默書與即時輸入雙模式、錯字重默庫、本地離線 QR Code 掃碼分享及影相高對比增強雙語 OCR。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF6EE",
+  "theme_color": "#FAF6EE",
+  "lang": "zh-HK",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
