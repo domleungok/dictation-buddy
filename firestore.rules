@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each signed-in parent can only read/write their own private lists, mistakes, and settings.
+    // The Firebase project owner can inspect/manage all collections inside Firebase Console.
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+
+      match /lists/{listId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /mistakes/{mistakeId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /prefs/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+}

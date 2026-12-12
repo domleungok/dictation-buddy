@@ -1,10 +1,10 @@
 /**
- * Dictation Buddy · Offline-First Service Worker
- * Precaches the full app shell and local vendor libraries (QR + Tesseract loader),
- * and caches runtime assets (Google Fonts & Tesseract wasm/traineddata) for offline reuse.
+ * Dictation Buddy · Offline-First Service Worker (v1.1.0)
+ * Precaches the full app shell and local vendor libraries, caches static external
+ * fonts & Tesseract assets, and leaves Firebase Auth/Firestore APIs untouched.
  */
 
-const CACHE_VERSION = 'dictation-buddy-v1.0.0';
+const CACHE_VERSION = 'dictation-buddy-v1.1.0';
 const RUNTIME_CACHE = 'dictation-buddy-runtime-v1';
 
 const PRECACHE_ASSETS = [
@@ -13,6 +13,9 @@ const PRECACHE_ASSETS = [
   './manifest.json',
   './css/styles.css',
   './js/app.js',
+  './js/i18n.js',
+  './js/firebase-config.js',
+  './js/cloud-sync.js',
   './js/store.js',
   './js/tts.js',
   './js/diff.js',
@@ -64,6 +67,14 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+
+  // Never intercept Firebase Auth / Firestore live traffic
+  if (
+    url.hostname.endsWith('googleapis.com') &&
+    url.hostname !== 'fonts.googleapis.com'
+  ) {
+    return;
+  }
 
   // Navigation requests: network-first with offline index.html fallback
   if (request.mode === 'navigate') {

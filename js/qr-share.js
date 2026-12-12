@@ -1,7 +1,7 @@
 /**
  * Dictation Buddy · Local Offline QR Code Share & Scan
- * Uses locally bundled vendor/qrcode.js (+ qrcode_UTF8.js) and vendor/jsQR.js.
- * Works 100% offline with compact deflate-raw compression + warm stationery share cards.
+ * Supports both single-list sharing (v1) AND full-library Sync-All bundles (v2)
+ * so Web <-> installed iOS/Android PWA can sync even without cloud login.
  */
 
 import { LANG_META } from './store.js';
@@ -41,7 +41,7 @@ async function compressDeflateRaw(bytes) {
 
 async function decompressDeflateRaw(bytes) {
   if (typeof DecompressionStream === 'undefined') {
-    throw new Error('此瀏覽器不支援解壓縮 QR 碼格式');
+    throw new Error('This browser does not support compressed QR decompression.');
   }
   const ds = new DecompressionStream('deflate-raw');
   const writer = ds.writable.getWriter();
@@ -51,19 +51,8 @@ async function decompressDeflateRaw(bytes) {
   return new Uint8Array(buf);
 }
 
-/**
- * Encode a dictation list into a compact share token & share URL.
- */
-export async function encodeListPayload(list) {
-  const minimal = {
-    v: 1,
-    t: String(list.title || '默書題庫').slice(0, 80),
-    l: LANG_META[list.lang] ? list.lang : 'zh-HK',
-    p: list.speakPunctuation ? 1 : 0,
-    i: (list.items || []).map((s) => String(s).trim()).filter(Boolean),
-  };
-
-  const jsonBytes = new TextEncoder().encode(JSON.stringify(minimal));
+async function packMinimalObject(minimalObj) {
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(minimalObj));
   const compressed = await compressDeflateRaw(jsonBytes);
 
   let token;
@@ -75,8 +64,6 @@ export async function encodeListPayload(list) {
 
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
   const shareUrl = `${baseUrl}#share=${token}`;
-
-  // Use full share URL if comfortably within QR byte limits, else pure offline token
   const qrData = shareUrl.length <= 1650 ? shareUrl : token;
 
   return {
@@ -89,15 +76,52 @@ export async function encodeListPayload(list) {
 }
 
 /**
- * Decode a scanned QR string or URL hash into a validated list object.
+ * Encode a single dictation list into a compact share token & share URL.
+ */
+export async function encodeListPayload(list) {
+  const minimal = {
+    v: 1,
+    t: String(list.title || 'Dictation List').slice(0, 80),
+    l: LANG_META[list.lang] ? list.lang : 'zh-HK',
+    p: list.speakPunctuation ? 1 : 0,
+    i: (list.items || []).map((s) => String(s).trim()).filter(Boolean),
+  };
+  return packMinimalObject(minimal);
+}
+
+/**
+ * Encode multiple lists into a Sync-All bundle (v2) for Web <-> Installed PWA transfer.
+ */
+export async function encodeBundlePayload(lists) {
+  const cleanLists = (lists || [])
+    .filter((l) => l && Array.isArray(l.items) && l.items.length > 0)
+    .map((l) => ({
+      id: l.id,
+      t: String(l.title || 'Dictation List').slice(0, 80),
+      l: LANG_META[l.lang] ? l.lang : 'zh-HK',
+      p: l.speakPunctuation ? 1 : 0,
+      u: l.updatedAt || Date.now(),
+      i: l.items.map((s) => String(s).trim()).filter(Boolean),
+    }));
+
+  const minimal = {
+    v: 2,
+    b: 1,
+    ls: cleanLists,
+  };
+  return packMinimalObject(minimal);
+}
+
+/**
+ * Decode a scanned QR string or URL hash into either:
+ *   { type: 'single', list: {...} }
+ *   { type: 'bundle', lists: [...] }
  */
 export async function decodeListPayload(rawText) {
   const trimmed = String(rawText || '').trim();
-  if (!trimmed) throw new Error('QR 碼內容為空');
+  if (!trimmed) throw new Error('QR code is empty');
 
   let token = trimmed;
-
-  // Extract #share=... if full URL was scanned
   const hashIdx = trimmed.indexOf('#share=');
   if (hashIdx >= 0) {
     token = decodeURIComponent(trimmed.slice(hashIdx + 7).split('&')[0]);
@@ -116,9 +140,31 @@ export async function decodeListPayload(rawText) {
   } else if (token.startsWith('{')) {
     parsed = JSON.parse(token);
   } else {
-    throw new Error('此 QR 碼並非「默書小幫手」題庫格式');
+    throw new Error('Not a valid Dictation Buddy QR code');
   }
 
+  // Multi-list Sync-All bundle (v2)
+  if (parsed.b === 1 && Array.isArray(parsed.ls)) {
+    const decodedLists = parsed.ls
+      .map((entry) => {
+        const items = (entry.i || []).map((s) => String(s).trim()).filter(Boolean);
+        if (items.length === 0) return null;
+        return {
+          id: entry.id || undefined,
+          title: String(entry.t || 'Imported List').trim(),
+          lang: LANG_META[entry.l] ? entry.l : 'zh-HK',
+          speakPunctuation: entry.p !== undefined ? Boolean(entry.p) : true,
+          updatedAt: entry.u || Date.now(),
+          items,
+        };
+      })
+      .filter(Boolean);
+
+    if (decodedLists.length === 0) throw new Error('Bundle contains no valid word lists');
+    return { type: 'bundle', lists: decodedLists };
+  }
+
+  // Single list (v1)
   const items = Array.isArray(parsed.i)
     ? parsed.i
     : Array.isArray(parsed.items)
@@ -126,36 +172,34 @@ export async function decodeListPayload(rawText) {
       : [];
   const cleanItems = items.map((s) => String(s).trim()).filter(Boolean);
   if (cleanItems.length === 0) {
-    throw new Error('題庫內沒有任何默書題目');
+    throw new Error('Word list has no items');
   }
 
   const lang = parsed.l || parsed.lang || 'zh-HK';
   return {
-    title: String(parsed.t || parsed.title || '匯入的默書題庫').trim(),
-    lang: LANG_META[lang] ? lang : 'zh-HK',
-    speakPunctuation: parsed.p !== undefined ? Boolean(parsed.p) : parsed.speakPunctuation !== false,
-    items: cleanItems,
+    type: 'single',
+    list: {
+      title: String(parsed.t || parsed.title || 'Imported List').trim(),
+      lang: LANG_META[lang] ? lang : 'zh-HK',
+      speakPunctuation: parsed.p !== undefined ? Boolean(parsed.p) : parsed.speakPunctuation !== false,
+      items: cleanItems,
+    },
   };
 }
 
-/**
- * Generate a warm stationery QR share card onto a target <canvas> completely offline.
- */
-export async function renderShareCardCanvas(canvas, list) {
+function drawQrCard(canvas, qrData, headerTag, displayTitle, footerLine) {
   if (typeof window.qrcode !== 'function') {
-    throw new Error('離線 QR 碼引擎未載入');
+    throw new Error('Offline QR engine not loaded');
   }
 
-  const payload = await encodeListPayload(list);
-
-  // Choose error correction level based on payload size for reliable scanning
-  const ecLevels = payload.byteLength > 950 ? ['L'] : ['M', 'L'];
+  const byteLen = new TextEncoder().encode(qrData).length;
+  const ecLevels = byteLen > 950 ? ['L'] : ['M', 'L'];
   let qr = null;
   let lastErr = null;
   for (const ec of ecLevels) {
     try {
       const instance = window.qrcode(0, ec);
-      instance.addData(payload.qrData, 'Byte');
+      instance.addData(qrData, 'Byte');
       instance.make();
       qr = instance;
       break;
@@ -165,7 +209,7 @@ export async function renderShareCardCanvas(canvas, list) {
   }
 
   if (!qr) {
-    throw new Error(`題庫內容過長，超過單張 QR 碼容量限制（${lastErr?.message || 'overflow'}）。建議拆分為兩個題庫分享。`);
+    throw new Error(`Payload exceeds single QR capacity (${lastErr?.message || 'overflow'}). Use Copy Sync Link or Firebase Cloud Sync instead.`);
   }
 
   const count = qr.getModuleCount();
@@ -182,34 +226,27 @@ export async function renderShareCardCanvas(canvas, list) {
   const ctx = canvas.getContext('2d');
   ctx.scale(dpr, dpr);
 
-  // Warm paper background
   ctx.fillStyle = '#FAF6EE';
   ctx.fillRect(0, 0, cardW, cardH);
 
-  // Subtle card border
   ctx.strokeStyle = '#D8CBB8';
   ctx.lineWidth = 2;
   ctx.strokeRect(1, 1, cardW - 2, cardH - 2);
 
-  // Top vermilion ribbon
   ctx.fillStyle = '#C84B31';
   ctx.fillRect(0, 0, cardW, 7);
 
-  // Header badge & title
-  const langInfo = LANG_META[list.lang] || LANG_META['zh-HK'];
   ctx.fillStyle = '#C84B31';
   ctx.font = 'bold 13px "Noto Sans TC", sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`默書小幫手 · ${langInfo.label}題庫 · 共 ${list.items.length} 題`, cardW / 2, 36);
+  ctx.fillText(headerTag, cardW / 2, 36);
 
-  // Truncate long title gracefully
   ctx.fillStyle = '#2B241E';
   ctx.font = 'bold 20px "Noto Serif TC", serif';
-  let displayTitle = String(list.title || '默書題庫');
-  if (displayTitle.length > 18) displayTitle = `${displayTitle.slice(0, 17)}…`;
-  ctx.fillText(displayTitle, cardW / 2, 66);
+  let title = String(displayTitle || 'Dictation Buddy');
+  if (title.length > 20) title = `${title.slice(0, 19)}…`;
+  ctx.fillText(title, cardW / 2, 66);
 
-  // Crisp pure white quiet-zone box for effortless scanning
   const boxX = (cardW - (qrAreaSize + 36)) / 2;
   const boxY = 86;
   const boxSize = qrAreaSize + 36;
@@ -221,7 +258,6 @@ export async function renderShareCardCanvas(canvas, list) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Draw QR modules crisp pixel-aligned
   const cell = Math.floor(qrAreaSize / count);
   const actualQrSize = cell * count;
   const qrOriginX = Math.round(boxX + (boxSize - actualQrSize) / 2);
@@ -236,15 +272,44 @@ export async function renderShareCardCanvas(canvas, list) {
     }
   }
 
-  // Footer instructions
   ctx.fillStyle = '#62564B';
   ctx.font = '500 13px "Noto Sans TC", sans-serif';
-  ctx.fillText('打開「默書小幫手 → 掃碼與拍紙」即可離線匯入', cardW / 2, boxY + boxSize + 32);
+  ctx.fillText(footerLine, cardW / 2, boxY + boxSize + 32);
 
   ctx.fillStyle = '#9A8D80';
   ctx.font = '500 11px "JetBrains Mono", monospace';
   ctx.fillText('DICTATION BUDDY · OFFLINE QR SHARE', cardW / 2, boxY + boxSize + 54);
+}
 
+/**
+ * Generate a warm stationery QR share card for a single list.
+ */
+export async function renderShareCardCanvas(canvas, list) {
+  const payload = await encodeListPayload(list);
+  const langInfo = LANG_META[list.lang] || LANG_META['zh-HK'];
+  drawQrCard(
+    canvas,
+    payload.qrData,
+    `默書小幫手 · ${langInfo.label} · ${list.items.length} items`,
+    list.title,
+    'Scan in Dictation Buddy → Scan & OCR to import offline'
+  );
+  return payload;
+}
+
+/**
+ * Generate a warm stationery Sync-All QR card for transferring all lists between Web & PWA.
+ */
+export async function renderBundleShareCardCanvas(canvas, lists) {
+  const payload = await encodeBundlePayload(lists);
+  const totalItems = lists.reduce((sum, l) => sum + (l.items?.length || 0), 0);
+  drawQrCard(
+    canvas,
+    payload.qrData,
+    `Dictation Buddy · Sync All (${lists.length} lists · ${totalItems} items)`,
+    'All Word Lists Sync',
+    'Scan inside installed PWA to sync all lists offline'
+  );
   return payload;
 }
 
@@ -254,7 +319,7 @@ export async function renderShareCardCanvas(canvas, list) {
 export function scanQrFromImageFile(file) {
   return new Promise((resolve, reject) => {
     if (typeof window.jsQR !== 'function') {
-      return reject(new Error('離線 QR 解碼引擎未載入'));
+      return reject(new Error('Offline QR decoder not loaded'));
     }
 
     const url = URL.createObjectURL(file);
@@ -269,7 +334,6 @@ export function scanQrFromImageFile(file) {
         for (const scale of scales) {
           const w = Math.max(120, Math.round(img.naturalWidth * scale));
           const h = Math.max(120, Math.round(img.naturalHeight * scale));
-          // Cap extreme dimensions first
           const maxDim = 1600;
           const factor = Math.max(w, h) > maxDim ? maxDim / Math.max(w, h) : 1;
           canvas.width = Math.round(w * factor);
@@ -286,14 +350,14 @@ export function scanQrFromImageFile(file) {
             return resolve(result.data);
           }
         }
-        reject(new Error('在圖片中找不到清晰的 QR 碼，請確認圖片完整無遮擋'));
+        reject(new Error('No clear QR code found in the selected image.'));
       } catch (err) {
         reject(err);
       }
     };
     img.onerror = () => {
       URL.revokeObjectURL(url);
-      reject(new Error('無法讀取所選圖片檔案'));
+      reject(new Error('Failed to load the selected image file.'));
     };
     img.src = url;
   });
@@ -316,7 +380,7 @@ export class OfflineCameraQrScanner {
   async start(onDetected, onError) {
     this.stop();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('此裝置或瀏覽器不支援鏡頭存取，請改用「上傳 QR 圖片」離線掃描。');
+      throw new Error('Camera access unavailable — please use "Upload QR Image" instead.');
     }
 
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -331,11 +395,8 @@ export class OfflineCameraQrScanner {
     const tick = (ts) => {
       if (!this.running) return;
       this.rafId = requestAnimationFrame(tick);
-
-      // Scan ~8 times per second to keep UI snappy and battery cool
       if (ts - this.lastScanTs < 125) return;
       this.lastScanTs = ts;
-
       if (this.video.readyState < 2 || !this.video.videoWidth) return;
 
       const targetW = Math.min(720, this.video.videoWidth);

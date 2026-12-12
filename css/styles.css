@@ -1974,4 +1974,185 @@ kbd {
   .keyboard-hints {
     display: none;
   }
+
+  .status-pill {
+    display: none;
+  }
+
+  .account-btn-label {
+    display: none;
+  }
 }
+
+/* ==========================================================================
+   UI Language Switcher & Parent Account / Cloud Sync Modal
+   ========================================================================== */
+
+.ui-lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--paper-card);
+  color: var(--ink-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+  white-space: nowrap;
+}
+
+.ui-lang-btn:hover {
+  background: var(--paper-hover);
+  border-color: var(--vermilion);
+  color: var(--vermilion);
+}
+
+.account-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px 5px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--paper-card);
+  color: var(--ink-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: all var(--transition);
+  white-space: nowrap;
+}
+
+.account-btn:hover {
+  background: var(--paper-hover);
+  border-color: var(--vermilion);
+}
+
+.account-btn.signed-in {
+  border-color: var(--forest-border);
+  background: var(--forest-soft);
+  color: var(--forest);
+}
+
+.account-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--paper-recessed);
+  color: var(--ink-secondary);
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.account-btn.signed-in .account-avatar {
+  background: var(--forest);
+  color: var(--ink-inverse);
+}
+
+.storage-callout {
+  padding: 13px 15px;
+  border-radius: var(--radius-sm);
+  background: var(--paper-bg);
+  border: 1px solid var(--border-strong);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.storage-callout.cloud {
+  background: var(--forest-soft);
+  border-color: var(--forest-border);
+  color: #1F4E3C;
+}
+
+.storage-callout-title {
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.storage-callout.cloud .storage-callout-title {
+  color: var(--forest);
+}
+
+.account-section {
+  padding: 15px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-light);
+  background: #FFFDF9;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.account-section-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.btn-google {
+  background: #FFFFFF;
+  color: #2B241E;
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-xs);
+  width: 100%;
+}
+
+.btn-google:hover:not(:disabled) {
+  background: var(--paper-hover);
+  border-color: #B9A78F;
+}
+
+.divider-or {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+.divider-or::before,
+.divider-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-light);
+}
+
+.admin-config-details {
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--paper-bg);
+  font-size: 0.83rem;
+}
+
+.admin-config-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.admin-config-details[open] summary {
+  margin-bottom: 10px;
+}
+
+.account-profile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+

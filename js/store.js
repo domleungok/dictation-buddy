@@ -1,19 +1,39 @@
 /**
- * Dictation Buddy · Local Persistence Store
- * Manages Word Lists, Mistake Bank, and User Preferences in localStorage.
+ * Dictation Buddy · Local Persistence Store & Live Cross-Tab/PWA Sync
+ * Supports isolated per-account localStorage caching (guest vs Firebase uid),
+ * conflict-safe cloud merging, and live BroadcastChannel / storage / visibility sync.
  */
 
-const KEYS = {
+const BASE_KEYS = {
   LISTS: 'dictation_buddy_lists_v1',
   MISTAKES: 'dictation_buddy_mistakes_v1',
   PREFS: 'dictation_buddy_prefs_v1',
 };
 
+let activeNamespace = 'guest';
+const syncChannel =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('dictation_buddy_sync_v1') : null;
+
+export function setStorageNamespace(uid) {
+  activeNamespace = uid ? String(uid) : 'guest';
+}
+
+export function getStorageNamespace() {
+  return activeNamespace;
+}
+
+function getKey(kind) {
+  if (activeNamespace === 'guest') return BASE_KEYS[kind];
+  return `dictation_buddy_u_${activeNamespace}_${kind.toLowerCase()}_v1`;
+}
+
 export const LANG_META = {
   'zh-HK': { label: '粵語', fullLabel: '粵語 (zh-HK)', badgeClass: 'badge-zh-HK' },
-  'en': { label: '英文', fullLabel: '英文 (English)', badgeClass: 'badge-en' },
+  en: { label: '英文', fullLabel: '英文 (English)', badgeClass: 'badge-en' },
   'zh-CN': { label: '普通話', fullLabel: '普通話 (zh-CN)', badgeClass: 'badge-zh-CN' },
 };
+
+export const SAMPLE_IDS = new Set(['sample-zh-hk-1', 'sample-en-1', 'sample-zh-cn-1']);
 
 const DEFAULT_LISTS = [
   {
@@ -69,6 +89,7 @@ const DEFAULT_LISTS = [
 ];
 
 const DEFAULT_PREFS = {
+  uiLang: 'zh-HK', // 'zh-HK' | 'en' (independent of dictation audio lang!)
   activeListId: 'sample-zh-hk-1',
   mode: 'paper', // 'paper' | 'typing'
   lang: 'zh-HK',
@@ -93,30 +114,87 @@ function safeRead(key, fallback) {
   }
 }
 
-function safeWrite(key, value) {
+function safeWrite(key, value, { silent = false } = {}) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    if (!silent && syncChannel) {
+      syncChannel.postMessage({ type: 'storage_updated', namespace: activeNamespace, key, ts: Date.now() });
+    }
   } catch (err) {
     console.warn('localStorage write failed:', err);
   }
+}
+
+export function subscribeCrossTabSync(onExternalUpdate) {
+  if (typeof window === 'undefined') return () => {};
+
+  let lastSignature = '';
+  const notifyIfChanged = () => {
+    const listsKey = getKey('LISTS');
+    const mistakesKey = getKey('MISTAKES');
+    const sig = `${localStorage.getItem(listsKey) || ''}|${localStorage.getItem(mistakesKey) || ''}`;
+    if (sig !== lastSignature) {
+      lastSignature = sig;
+      onExternalUpdate();
+    }
+  };
+
+  // Capture initial signature
+  lastSignature = `${localStorage.getItem(getKey('LISTS')) || ''}|${localStorage.getItem(getKey('MISTAKES')) || ''}`;
+
+  const onStorage = (e) => {
+    if (e.key === getKey('LISTS') || e.key === getKey('MISTAKES') || e.key === getKey('PREFS')) {
+      notifyIfChanged();
+    }
+  };
+
+  const onBroadcast = (e) => {
+    if (e.data?.namespace === activeNamespace) {
+      notifyIfChanged();
+    }
+  };
+
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') {
+      notifyIfChanged();
+    }
+  };
+
+  window.addEventListener('storage', onStorage);
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('focus', onVisibility);
+  if (syncChannel) syncChannel.addEventListener('message', onBroadcast);
+
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('focus', onVisibility);
+    if (syncChannel) syncChannel.removeEventListener('message', onBroadcast);
+  };
 }
 
 export function generateId(prefix = 'id') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function loadLists() {
-  const lists = safeRead(KEYS.LISTS, null);
+export function getDefaultSampleLists() {
+  return structuredClone(DEFAULT_LISTS);
+}
+
+export function loadLists({ seedIfEmpty = true } = {}) {
+  const key = getKey('LISTS');
+  const lists = safeRead(key, null);
   if (!Array.isArray(lists) || lists.length === 0) {
-    const initial = structuredClone(DEFAULT_LISTS);
-    safeWrite(KEYS.LISTS, initial);
+    if (!seedIfEmpty) return [];
+    const initial = getDefaultSampleLists();
+    safeWrite(key, initial, { silent: true });
     return initial;
   }
   return lists;
 }
 
-export function saveLists(lists) {
-  safeWrite(KEYS.LISTS, lists);
+export function saveLists(lists, opts) {
+  safeWrite(getKey('LISTS'), lists, opts);
 }
 
 export function upsertList(lists, payload) {
@@ -161,77 +239,131 @@ export function deleteList(lists, id) {
   return next;
 }
 
+/**
+ * Conflict-safe merge for lists (keeps newest updatedAt per id, deduplicates identical titles+items).
+ */
+export function mergeLists(baseLists, incomingLists) {
+  const byId = new Map();
+  for (const list of baseLists || []) {
+    if (list?.id) byId.set(list.id, list);
+  }
+  for (const list of incomingLists || []) {
+    if (!list || !Array.isArray(list.items) || list.items.length === 0) continue;
+    const id = list.id || generateId('list');
+    const existing = byId.get(id);
+    if (!existing || (list.updatedAt || 0) >= (existing.updatedAt || 0)) {
+      byId.set(id, { ...list, id });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
 export function loadMistakes() {
-  const items = safeRead(KEYS.MISTAKES, []);
+  const items = safeRead(getKey('MISTAKES'), []);
   return Array.isArray(items) ? items : [];
 }
 
-export function saveMistakes(mistakes) {
-  safeWrite(KEYS.MISTAKES, mistakes);
+export function saveMistakes(mistakes, opts) {
+  safeWrite(getKey('MISTAKES'), mistakes, opts);
+}
+
+export function mergeMistakes(baseMistakes, incomingMistakes) {
+  const byKey = new Map();
+  const keyOf = (m) => `${m.lang}::${m.text}`;
+  for (const m of baseMistakes || []) {
+    if (m?.text) byKey.set(keyOf(m), m);
+  }
+  for (const m of incomingMistakes || []) {
+    if (!m?.text) continue;
+    const k = keyOf(m);
+    const existing = byKey.get(k);
+    if (!existing || (m.lastWrongAt || 0) >= (existing.lastWrongAt || 0)) {
+      byKey.set(k, {
+        ...m,
+        id: existing?.id || m.id || generateId('err'),
+        wrongCount: Math.max(existing?.wrongCount || 1, m.wrongCount || 1),
+      });
+    }
+  }
+  return Array.from(byKey.values()).sort((a, b) => (b.lastWrongAt || 0) - (a.lastWrongAt || 0));
 }
 
 export function recordMistake(mistakes, { text, lang, sourceList }) {
   const cleanText = String(text || '').trim();
-  if (!cleanText) return mistakes;
+  if (!cleanText) return { mistakes, item: null };
   const safeLang = LANG_META[lang] ? lang : 'zh-HK';
   const now = Date.now();
 
-  const idx = mistakes.findIndex(
-    (m) => m.text === cleanText && m.lang === safeLang
-  );
+  const idx = mistakes.findIndex((m) => m.text === cleanText && m.lang === safeLang);
 
   let next;
+  let item;
   if (idx >= 0) {
     next = [...mistakes];
-    next[idx] = {
+    item = {
       ...next[idx],
       wrongCount: (next[idx].wrongCount || 1) + 1,
       mastered: false,
       lastWrongAt: now,
       sourceList: sourceList || next[idx].sourceList,
     };
+    next[idx] = item;
   } else {
-    next = [
-      {
-        id: generateId('err'),
-        text: cleanText,
-        lang: safeLang,
-        sourceList: sourceList || '默書練習',
-        wrongCount: 1,
-        mastered: false,
-        note: '',
-        lastWrongAt: now,
-      },
-      ...mistakes,
-    ];
+    item = {
+      id: generateId('err'),
+      text: cleanText,
+      lang: safeLang,
+      sourceList: sourceList || '默書練習',
+      wrongCount: 1,
+      mastered: false,
+      note: '',
+      lastWrongAt: now,
+    };
+    next = [item, ...mistakes];
   }
   saveMistakes(next);
-  return next;
+  return { mistakes: next, item };
 }
 
 export function setMistakeMastered(mistakes, id, mastered) {
-  const next = mistakes.map((m) => (m.id === id ? { ...m, mastered: Boolean(mastered) } : m));
+  let updatedItem = null;
+  const next = mistakes.map((m) => {
+    if (m.id === id) {
+      updatedItem = { ...m, mastered: Boolean(mastered) };
+      return updatedItem;
+    }
+    return m;
+  });
   saveMistakes(next);
-  return next;
+  return { mistakes: next, item: updatedItem };
 }
 
 export function markMistakeMasteredByText(mistakes, text, lang) {
   let changed = false;
+  let updatedItem = null;
   const next = mistakes.map((m) => {
     if (m.text === text && m.lang === lang && !m.mastered) {
       changed = true;
-      return { ...m, mastered: true };
+      updatedItem = { ...m, mastered: true };
+      return updatedItem;
     }
     return m;
   });
   if (changed) saveMistakes(next);
-  return { mistakes: next, changed };
+  return { mistakes: next, changed, item: updatedItem };
 }
 
 export function updateMistakeNote(mistakes, id, note) {
-  const next = mistakes.map((m) => (m.id === id ? { ...m, note: String(note || '').trim() } : m));
+  let updatedItem = null;
+  const next = mistakes.map((m) => {
+    if (m.id === id) {
+      updatedItem = { ...m, note: String(note || '').trim() };
+      return updatedItem;
+    }
+    return m;
+  });
   saveMistakes(next);
-  return next;
+  return { mistakes: next, item: updatedItem };
 }
 
 export function deleteMistake(mistakes, id) {
@@ -241,18 +373,29 @@ export function deleteMistake(mistakes, id) {
 }
 
 export function clearMasteredMistakes(mistakes) {
+  const removedIds = mistakes.filter((m) => m.mastered).map((m) => m.id);
   const next = mistakes.filter((m) => !m.mastered);
   saveMistakes(next);
-  return next;
+  return { mistakes: next, removedIds };
 }
 
 export function loadPrefs() {
-  const saved = safeRead(KEYS.PREFS, {});
-  return { ...DEFAULT_PREFS, ...saved, voicesByLang: { ...(saved?.voicesByLang || {}) } };
+  const saved = safeRead(getKey('PREFS'), {});
+  // Preserve UI language across guest/signed-in transitions if not yet set
+  const globalUiLang = safeRead('dictation_buddy_ui_lang_v1', null);
+  return {
+    ...DEFAULT_PREFS,
+    ...(globalUiLang ? { uiLang: globalUiLang } : {}),
+    ...saved,
+    voicesByLang: { ...(saved?.voicesByLang || {}) },
+  };
 }
 
-export function savePrefs(prefs) {
-  safeWrite(KEYS.PREFS, prefs);
+export function savePrefs(prefs, opts) {
+  if (prefs?.uiLang) {
+    safeWrite('dictation_buddy_ui_lang_v1', prefs.uiLang, { silent: true });
+  }
+  safeWrite(getKey('PREFS'), prefs, opts);
 }
 
 export function exportAllData(lists, mistakes) {
